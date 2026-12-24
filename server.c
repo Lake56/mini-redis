@@ -47,32 +47,25 @@ int main() {
         return EXIT_FAILURE;
     }
 
-    // wait for a client (accept)
-    int client_fd = accept(server_fd, NULL, NULL);
+    while(1) {
+        // wait for a client (accept)
+        int client_fd = accept(server_fd, NULL, NULL);
+    
+        if(client_fd == -1) {
+            perror("accept");
+            return EXIT_FAILURE;
 
-    if(client_fd == -1) {
-        perror("accept");
-        return EXIT_FAILURE;
+        }
+        // read its request (recv)
+        char buffer[1024];
+        if(recv(client_fd, buffer, sizeof buffer, 0)) {
+            send(client_fd  , msg, len, 0);
+        }
+
+        close(client_fd);
     }
     
-    // read its request (recv)
-    char buffer[1024];
-    ssize_t n = recv(client_fd, buffer, sizeof buffer, 0);
 
-    if(n == - 1) {
-        perror("recv");
-    }
-    else if(n == 0) {
-        printf("Client closed the connection\n");
-    }
-    else {
-        fwrite(buffer, 1, (size_t)n, stdout);
-    }
-
-    // always reply PONG (send)
-    send(client_fd  , msg, len, 0);
-
-    close(client_fd);
     close(server_fd);
 
     return 0;
