@@ -6,7 +6,11 @@
 #include <netinet/in.h>
 #include <unistd.h>
 
+#include "resp.h"
+
 #define PORT 6379
+
+struct command cmd;
 
 int main() {
     char *msg = "+PONG\r\n";
@@ -24,7 +28,7 @@ int main() {
     int yes = 1;
     setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);
 
-    // always reply PONG (no parsing yet)
+    // accept local connections only, on the Redis port
     struct sockaddr_in addr = {0};
     addr.sin_family = AF_INET;
     addr.sin_port = htons(PORT);
@@ -53,13 +57,27 @@ int main() {
     
         if(client_fd == -1) {
             perror("accept");
-            return EXIT_FAILURE;
-
+            continue;
         }
         // read its request (recv)
         char buffer[1024];
-        if(recv(client_fd, buffer, sizeof buffer, 0)) {
-            send(client_fd  , msg, len, 0);
+        ssize_t n;
+        while((n = recv(client_fd, buffer, sizeof buffer, 0)) > 0) {
+            ssize_t parse = parse_command(buffer, n, &cmd);
+            
+            if(parse > 0) {
+                for (int i = 0; i < cmd.argc; i++) {
+                    fwrite(cmd.argv[i], 1, cmd.len[i], stdout);
+                    printf("\n");
+                }
+
+                send(client_fd , msg, len, MSG_NOSIGNAL);
+            }
+            else if(parse == -1) {
+                const char *err = "-ERR protocol error\r\n";
+                send(client_fd, err, strlen(err), MSG_NOSIGNAL);
+                break;
+            }
         }
 
         close(client_fd);
