@@ -5,7 +5,7 @@
 int64_t now_ms(void) {
     struct timespec ts;
 
-    clock_gettime(CLOCK_MONOTONIC, &ts);
+    clock_gettime(CLOCK_REALTIME, &ts);
 
     return (ts.tv_sec * 1000) + (ts.tv_nsec / 1000000);
 }
@@ -25,7 +25,7 @@ void expire_sweep(struct hash_table *ht) {
             if (is_expired(e)) {
                 ht_del(ht, e->key, e->key_len);
             }
-            
+
             e = next;
         }
     }

@@ -11,6 +11,9 @@
 #include "hash_table.h"
 #include "command.h"
 #include "event_loop.h"
+#include "aof.h"
+
+#define AOF_PATH "appendonly.aof"
 
 #define PORT 6379
 
@@ -52,6 +55,18 @@ int main() {
 
     if(ht_init(&table, 1024) != 0) {
         perror("ht_init");
+        return 1;
+    }
+
+    if (aof_load(AOF_PATH) != 0) {
+        fprintf(stderr, "cannot load %s\n", AOF_PATH);
+
+        return 1;
+    }
+
+    if (aof_open(AOF_PATH) != 0) {
+        perror("aof_open");
+
         return 1;
     }
 

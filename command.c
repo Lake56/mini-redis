@@ -6,6 +6,7 @@
 
 #include "command.h"
 #include "expire.h"
+#include "aof.h"
 
 struct hash_table table;
 
@@ -55,6 +56,14 @@ static int parse_seconds(const char *s, size_t len, long *out) {
     return *end == '\0' ? 0 : -1;
 }
 
+static void log_expire(char *key, size_t key_len, int64_t when) {
+    char num[32];
+    int n = snprintf(num, sizeof num, "%lld", (long long)when);
+    struct command c = {3, {"PEXPIREAT", key, num}, {9, key_len, n}};
+
+    aof_append(&c);
+}
+
 static void set_command(int fd, const struct command *cmd) {
     long seconds = 0;
 
@@ -76,10 +85,17 @@ static void set_command(int fd, const struct command *cmd) {
 
         return;
     }
+
+    struct command plain = *cmd;   
+    plain.argc = 3;
+
+    aof_append(&plain);
+
     if (seconds > 0) {
         struct entry *e = ht_get(&table, cmd->argv[1], cmd->len[1]);
-
         e->expire_at = now_ms() + (int64_t)seconds * 1000;
+
+        log_expire(cmd->argv[1], cmd->len[1], e->expire_at);
     }
 
     send_str(fd, "+OK\r\n");
@@ -105,26 +121,16 @@ void run_command(int fd, const struct command *cmd) {
         lookup(cmd->argv[1], cmd->len[1]);
 
         int deleted = ht_del(&table, cmd->argv[1], cmd->len[1]);
+        if (deleted) {
+            aof_append(cmd);
+        }
 
         send_str(fd, deleted ? ":1\r\n" : ":0\r\n");
     }
-    else if(is_cmd(cmd, "expire") && cmd->argc == 3) {
-        char num[16];
-        char *end;
-
-        if (cmd->len[2] == 0 || cmd->len[2] >= sizeof num) {
+    else if (is_cmd(cmd, "expire") && cmd->argc == 3) {
+        long seconds;
+        if (parse_seconds(cmd->argv[2], cmd->len[2], &seconds) != 0) {
             send_str(fd, "-ERR value is not an integer\r\n");
-        
-            return;
-        }
-
-        memcpy(num, cmd->argv[2], cmd->len[2]);
-        num[cmd->len[2]] = '\0';
-
-        long seconds = strtol(num, &end, 10);
-        if (*end != '\0') {
-            send_str(fd, "-ERR value is not an integer\r\n");
-        
             return;
         }
 
@@ -133,7 +139,26 @@ void run_command(int fd, const struct command *cmd) {
             send_str(fd, ":0\r\n");
         } else {
             e->expire_at = now_ms() + (int64_t)seconds * 1000;
-        
+
+            log_expire(cmd->argv[1], cmd->len[1], e->expire_at);
+            send_str(fd, ":1\r\n");
+        }
+    }
+    else if (is_cmd(cmd, "pexpireat") && cmd->argc == 3) {
+        long when;
+        if (parse_seconds(cmd->argv[2], cmd->len[2], &when) != 0) {
+            send_str(fd, "-ERR value is not an integer\r\n");
+
+            return;
+        }
+
+        struct entry *e = ht_get(&table, cmd->argv[1], cmd->len[1]);
+        if (e == NULL) {
+            send_str(fd, ":0\r\n");
+        } else {
+            e->expire_at = when;
+            
+            aof_append(cmd);
             send_str(fd, ":1\r\n");
         }
     }

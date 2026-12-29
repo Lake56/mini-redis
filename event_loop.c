@@ -8,6 +8,7 @@
 #include "command.h"
 #include "event_loop.h"
 #include "expire.h"
+#include "aof.h"
 
 #define MAX_CLIENTS 64
 #define BUF_SIZE 4096
@@ -17,8 +18,8 @@ struct client {
     size_t used;   
 };
 
-static struct pollfd fds[MAX_CLIENTS + 1];     
-static struct client clients[MAX_CLIENTS + 1];  
+static struct pollfd fds[MAX_CLIENTS + 1];       
+static struct client clients[MAX_CLIENTS + 1];
 static int nfds = 1;
 
 static void add_client(int server_fd) {
@@ -28,7 +29,7 @@ static void add_client(int server_fd) {
         return;
     }
 
-    if (nfds == MAX_CLIENTS + 1) {  
+    if (nfds == MAX_CLIENTS + 1) {   
         close(fd);
         return;
     }
@@ -55,12 +56,12 @@ static int read_client(int fd, struct client *c) {
     c->used += n;
 
     struct command cmd;
-    size_t done = 0;   
+    size_t done = 0;    
 
     while (done < c->used) {
         ssize_t parsed = parse_command(c->buf + done, c->used - done, &cmd);
         if (parsed == 0) {
-            break;     // incomplete, wait for more
+            break;     
         }
 
         if (parsed < 0) {
@@ -86,6 +87,7 @@ static int read_client(int fd, struct client *c) {
 int event_loop(int server_fd) {
     fds[0] = (struct pollfd){ .fd = server_fd, .events = POLLIN };
     int64_t last_sweep = now_ms();
+    int64_t last_sync = now_ms();
 
     while (1) {
         if (poll(fds, nfds, 100) == -1) {
@@ -97,10 +99,14 @@ int event_loop(int server_fd) {
             return -1;
         }
 
-        if(now_ms() - last_sweep >= 100) {
+        if (now_ms() - last_sweep >= 100) {
             expire_sweep(&table);
-
             last_sweep = now_ms();
+        }
+
+        if (now_ms() - last_sync >= 1000) {
+            aof_sync();
+            last_sync = now_ms();
         }
 
         for (int i = nfds - 1; i >= 1; i--) {
