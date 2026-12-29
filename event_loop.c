@@ -7,6 +7,7 @@
 
 #include "command.h"
 #include "event_loop.h"
+#include "expire.h"
 
 #define MAX_CLIENTS 64
 #define BUF_SIZE 4096
@@ -84,15 +85,22 @@ static int read_client(int fd, struct client *c) {
 
 int event_loop(int server_fd) {
     fds[0] = (struct pollfd){ .fd = server_fd, .events = POLLIN };
+    int64_t last_sweep = now_ms();
 
     while (1) {
-        if (poll(fds, nfds, -1) == -1) {
+        if (poll(fds, nfds, 100) == -1) {
             if (errno == EINTR) {
                 continue;
             }
 
             perror("poll");
             return -1;
+        }
+
+        if(now_ms() - last_sweep >= 100) {
+            expire_sweep(&table);
+
+            last_sweep = now_ms();
         }
 
         for (int i = nfds - 1; i >= 1; i--) {

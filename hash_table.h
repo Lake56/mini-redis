@@ -9,6 +9,7 @@ struct entry {
     size_t key_len;
     char *val;
     size_t val_len;
+    int64_t expire_at;
 };
 
 struct hash_table {

@@ -1,2 +1,2 @@
-server: server.c resp.c resp.h hash_table.c hash_table.h command.c command.h event_loop.c event_loop.h
-	gcc -Wall -Wextra -g -fsanitize=address server.c resp.c hash_table.c command.c event_loop.c -o server
+server: server.c resp.c resp.h hash_table.c hash_table.h command.c command.h event_loop.c event_loop.h expire.c expire.h
+	gcc -Wall -Wextra -g -fsanitize=address server.c resp.c hash_table.c command.c event_loop.c expire.c -o server

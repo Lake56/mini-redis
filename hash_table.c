@@ -66,6 +66,7 @@ int ht_set(struct hash_table *ht, const char *key, size_t key_len, const char *v
         
         e->val = new_val;
         e->val_len = val_len;
+        e->expire_at = 0;
      
         return 0;
     }
@@ -88,7 +89,7 @@ int ht_set(struct hash_table *ht, const char *key, size_t key_len, const char *v
 
     e->key_len = key_len;
     e->val_len = val_len;
-
+    e->expire_at = 0;
     
     size_t slot = hash_key(key, key_len) & ht->mask;
     e->next = ht->slots[slot];
