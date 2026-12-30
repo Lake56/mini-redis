@@ -4,6 +4,8 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
 
 #include "command.h"
 #include "event_loop.h"
@@ -33,6 +35,9 @@ static void add_client(int server_fd) {
         close(fd);
         return;
     }
+
+    int yes = 1;
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof yes);
 
     fds[nfds] = (struct pollfd){ .fd = fd, .events = POLLIN };
     clients[nfds].used = 0;
