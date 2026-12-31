@@ -1,3 +1,5 @@
 mini_redis_guia.pdf
 server
 appendonly.aof
+server_release
+test_commands
