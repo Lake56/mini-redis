@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include "signal.h"
 
 #include "command.h"
 #include "event_loop.h"
@@ -23,6 +24,13 @@ struct client {
 static struct pollfd fds[MAX_CLIENTS + 1];       
 static struct client clients[MAX_CLIENTS + 1];
 static int nfds = 1;
+
+static volatile sig_atomic_t stop = 0;
+
+static void handle_sigint(int sig) {
+    (void)sig;
+    stop = 1;
+}
 
 static void add_client(int server_fd) {
     int fd = accept(server_fd, NULL, NULL);
@@ -94,7 +102,9 @@ int event_loop(int server_fd) {
     int64_t last_sweep = now_ms();
     int64_t last_sync = now_ms();
 
-    while (1) {
+    signal(SIGINT, handle_sigint);   
+
+    while (!stop) {                  
         if (poll(fds, nfds, 100) == -1) {
             if (errno == EINTR) {
                 continue;
@@ -126,4 +136,10 @@ int event_loop(int server_fd) {
             add_client(server_fd);
         }
     }
+
+    for (int i = 1; i < nfds; i++) {
+        close(fds[i].fd);
+    }
+
+    return 0;
 }

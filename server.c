@@ -72,6 +72,10 @@ int main() {
 
     event_loop(server_fd);
 
+    aof_sync();
+    
+    ht_free(&table);
+
     close(server_fd);
 
     return 0;
